@@ -1,0 +1,33 @@
+name: Verify published images
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        type: string
+        default: all
+      version:
+        type: string
+        default: all
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: imjasonh/setup-crane@v0.7
+      - name: Check anonymous pulls and platform digests
+        env:
+          COMPONENT: ${{ inputs.component }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-yaml
+          export DOCKER_CONFIG="$RUNNER_TEMP/anonymous"
+          mkdir -p "$DOCKER_CONFIG"
+          python3 scripts/catalog.py verify --component "$COMPONENT" --version "$VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verified-inventory
+          path: out/*.json

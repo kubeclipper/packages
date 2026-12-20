@@ -1,0 +1,4 @@
+versions:
+  v2.0.0:
+    images:
+    - fanux/lvscare:v1.1.1

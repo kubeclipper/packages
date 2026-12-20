@@ -1,0 +1,106 @@
+name: Publish dependencies
+on:
+  push:
+    branches: [main]
+    paths: ['components/**']
+  workflow_dispatch:
+    inputs:
+      component:
+        type: choice
+        options: [all, etcd, registry, k8s, k8s-extension, containerd, calico, kc-runtime, nfs]
+        default: all
+      version:
+        type: string
+        default: all
+      force:
+        description: Rebuild selected resource packages even when the version exists
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  plan:
+    if: github.event_name == 'workflow_dispatch' || github.event.before != '0000000000000000000000000000000000000000'
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+          COMPONENT: ${{ inputs.component || 'all' }}
+          VERSION: ${{ inputs.version || 'all' }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-yaml
+          args=(--component "$COMPONENT" --version "$VERSION")
+          if [[ -n "$BEFORE" ]]; then args+=(--before "$BEFORE"); fi
+          matrix=$(python3 scripts/catalog.py plan "${args[@]}")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    concurrency:
+      group: publish-${{ matrix.component }}-${{ matrix.version }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: kubeclipper/kubeclipper
+          ref: 57a2991d643228fde09c07526df4a038184b4a96
+          path: .kc-tools
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: .kc-tools/go.mod
+          cache-dependency-path: .kc-tools/go.sum
+      - uses: azure/setup-helm@v5
+        if: matrix.component == 'calico'
+      - uses: docker/setup-qemu-action@v4
+        if: matrix.component == 'k8s-extension'
+      - uses: imjasonh/setup-crane@v0.7
+      - name: Prepare tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-yaml
+          cd .kc-tools
+          go build -o "$RUNNER_TEMP/oci-publish" ./tools/oci-publish
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and verify both architectures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPONENT: ${{ matrix.component }}
+          VERSION: ${{ matrix.version }}
+          FORCE: ${{ inputs.force || false }}
+          KC_SOURCE_REVISION: ${{ github.sha }}
+          KC_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          umask 077
+          export KC_OCI_PUBLISH_BIN="$RUNNER_TEMP/oci-publish"
+          export KC_PACKAGE_REGISTRY_CONFIG="$RUNNER_TEMP/registry.json"
+          jq -n --arg prefix "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" \
+            '{registry:$prefix,scheme:"https",username:env.GITHUB_ACTOR,password:env.GH_TOKEN}' > "$KC_PACKAGE_REGISTRY_CONFIG"
+          unset GH_TOKEN
+          python3 scripts/catalog.py publish --component "$COMPONENT" --version "$VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.component }}-${{ matrix.version }}
+          path: out/*.json
+          if-no-files-found: error

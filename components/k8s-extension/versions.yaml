@@ -1,0 +1,4 @@
+versions:
+  v2:
+    images:
+    - nicolaka/netshoot:v0.13

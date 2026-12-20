@@ -1,0 +1,18 @@
+name: Check recipes
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check recipes and publishing contracts
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-yaml
+          python3 scripts/catalog.py plan
+          python3 tests/catalog_test.py
+          find scripts tests -name '*.sh' -exec bash -n {} \;
+          for file in tests/*.sh; do bash "$file"; done
