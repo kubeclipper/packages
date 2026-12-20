@@ -161,6 +161,8 @@ build_one() {
     for binary in kubeadm kubectl kubelet; do
       url="https://dl.k8s.io/$version/bin/linux/$target_arch/$binary"
       download "$url" "$build_dir/usr/bin/$binary"
+      download "$url.sha256" "$down_dir/$binary.sha256"
+      echo "$(cat "$down_dir/$binary.sha256")  $build_dir/usr/bin/$binary" | sha256sum -c -
       chmod +x "$build_dir/usr/bin/$binary"
     done
     cp -f "$build_dir/usr/bin/kubeadm" "$down_dir/kubeadm"

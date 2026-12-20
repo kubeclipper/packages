@@ -14,5 +14,21 @@ jobs:
           sudo apt-get update && sudo apt-get install -y python3-yaml
           python3 scripts/catalog.py plan
           python3 tests/catalog_test.py
-          find scripts tests -name '*.sh' -exec bash -n {} \;
-          for file in tests/*.sh; do bash "$file"; done
+          find scripts tests -name '*.sh' -print0 | xargs -0 -n1 bash -n
+          for file in tests/*-test.sh; do bash "$file"; done
+      - uses: actions/checkout@v7
+        with:
+          repository: kubeclipper/kubeclipper
+          ref: 57a2991d643228fde09c07526df4a038184b4a96
+          path: .kc-tools
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: .kc-tools/go.mod
+          cache-dependency-path: .kc-tools/go.sum
+      - uses: imjasonh/setup-crane@v0.7
+      - name: Verify the shared encoder against an isolated registry
+        run: |
+          export KC_OCI_PUBLISH_BIN="$RUNNER_TEMP/oci-publish"
+          (cd .kc-tools && go build -o "$KC_OCI_PUBLISH_BIN" ./tools/oci-publish)
+          bash tests/encoder.sh

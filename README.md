@@ -15,7 +15,7 @@ Run these checks from the repository root with Python 3, PyYAML and Bash.
 python3 scripts/catalog.py plan
 python3 scripts/catalog.py plan --before HEAD
 python3 tests/catalog_test.py
-for file in tests/*.sh; do bash "$file"; done
+for file in tests/*-test.sh; do bash "$file"; done
 ```
 
 A pull request runs checks without publication. A push to main selects new or
@@ -31,6 +31,9 @@ The uploaded JSON records each root and platform digest. Make each package
 public once and use **Verify published images** to test anonymous access.
 Removing a recipe does not delete registry data. KC selects supported versions
 separately and locks its release inventory during qualification.
+
+Run `bash tests/encoder.sh` with crane on PATH and KC_OCI_PUBLISH_BIN pointing
+to the encoder to exercise both platforms in an isolated local registry.
 
 The OCI encoder is built from a pinned KubeClipper revision. Keep that pin
 aligned with Console when changing the package format. Build scripts were
