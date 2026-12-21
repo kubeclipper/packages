@@ -173,7 +173,10 @@ pack_configs() {
   local out_dir=$2
 
   mkdir -p "$out_dir"
-  tar -C "$build_dir" -zcf "$out_dir/configs.tar.gz" .
+  # These files are installed into the target root filesystem. Do not carry
+  # the build runner's ownership or private umask into the archive.
+  tar --numeric-owner --owner=0 --group=0 --mode='u=rwX,go=rX' \
+    -C "$build_dir" -zcf "$out_dir/configs.tar.gz" .
 }
 
 generate_package_manifest() {
